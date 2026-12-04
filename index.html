@@ -98,6 +98,10 @@ body{margin:0}
 [hidden]{display:none!important}
 input[type=date]{font:inherit;font-size:18px;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:6px;padding:10px 12px;min-height:48px;width:100%}
 input[type=date]:focus{border-color:var(--navy);outline:none}
+#projectPicks{margin-top:10px}
+.chip.pick{padding:0;border:0;background:none;font:inherit;cursor:pointer}
+.chip.pick[aria-pressed="true"] span{background:var(--navy);border-color:var(--navy);color:#fff}
+.chip.pick:focus-visible span{outline:3px solid var(--navy-soft);outline-offset:2px}
 .sending{position:fixed;inset:0;background:rgba(255,255,255,.92);display:grid;place-items:center;z-index:20;text-align:center;padding:24px}
 .sending div{display:flex;flex-direction:column;gap:14px;align-items:center;color:var(--ink);font-size:18px}
 .spin{width:44px;height:44px;border-radius:50%;border:3px solid var(--navy-soft);border-top-color:var(--navy);animation:sp 1s linear infinite}
@@ -152,7 +156,12 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
         <label class="chip"><input type="checkbox" value="House / Townhouse"><span data-t="house"></span></label>
       </div>
       <div class="field"><label for="project" data-t="project"></label>
-        <input id="project" type="text" autocomplete="off" autocapitalize="words" maxlength="120"></div>
+        <input id="project" type="text" autocomplete="off" autocapitalize="words" maxlength="120">
+        <div class="chips" id="projectPicks">
+          <button type="button" class="chip pick" data-project="Romm Convent"><span>Romm Convent</span></button>
+          <button type="button" class="chip pick" data-project="Rhythm Ekkamai Estate"><span>Rhythm Ekkamai Estate</span></button>
+          <button type="button" class="chip pick" data-project="Maru Ekkamai"><span>Maru Ekkamai</span></button>
+        </div></div>
     </section>
 
     <section>
@@ -242,7 +251,7 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
       <button class="btn" type="submit" id="submitBtn" data-t="submit"></button>
     </div>
 
-    <footer><span>Nexspace Realty Co., Ltd · +66 64 164 2459 · LINE @NEXSPACE</span><span id="today"></span></footer>
+    <footer><span>Nexspace Realty Co., Ltd · +66 64 164 2459 · LINE @NEXSPACE · WhatsApp +66 98-014-1559</span><span id="today"></span></footer>
   </form>
 </div>
 
@@ -271,12 +280,12 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
       secIntent:"I am interested to", buy:"Buy", rent:"Rent", intentHint:"Please choose Buy, Rent, or both.",
       beds:"Bedrooms", term:"Rental term", tShort:"Less than 6 months", t6:"6 months", t12:"1 year", tLong:"Longer than 1 year", termHint:"Please choose your rental term.", termPeriodHint:"Please tell us how long you want to rent.", termPh:"How long? e.g. 3 months, or 1 Dec – 28 Feb", nationality:"Nationality", natHint:"Please enter your nationality.", visa:"Visa type", visaHint:"Please choose your visa type.", occupation:"Occupation", occHint:"Please enter your occupation.", occPh:"e.g. Engineer at ABC Co., Ltd.", natPh:"e.g. Japanese", visaOtherPh:"Please specify your visa type", vThai:"Thai citizen (no visa needed)", vWork:"Work visa (Non-B)", vRetire:"Retirement (Non-O / O-A)", vFamily:"Marriage / Family (Non-O)", vEdu:"Education (ED)", vDtv:"DTV", vLtr:"LTR", vElite:"Thailand Privilege (Elite)", vTourist:"Tourist / Visa exemption", vOther:"Other", budget:"Budget", budgetMonth:"Budget per month", thb:"THB", thbMonth:"THB / month", budgetHint:"Please enter your monthly budget.", buyBudgetHint:"Please enter your budget.", moveInHint:"Please choose when you plan to move in.", moveIn:"When do you plan to move in?", mvAsap:"As soon as possible", mv1:"Within 1 month", mv3:"In 1–3 months", mvLater:"More than 3 months", moveInDate:"Preferred move-in date (if known)",
       bedNames:["Studio","1 Bed","2 Beds","3 Beds","4+ Beds"],
-      secType:"Property type", condo:"Condominium", house:"House / Townhouse", project:"Project name (if you have one in mind)", projectPh:"e.g. Romm Convent",
+      secType:"Property type", condo:"Condominium", house:"House / Townhouse", project:"Project name (if you have one in mind)", projectPh:"Type a project name or tap one below",
       secNotes:"Additional conditions", notesHint:"Preferred area, pets, parking, anything else", foundAt:"Where did you find us? Paste the link to the listing or website (optional)", foundAtPh:"e.g. https://www.ddproperty.com/… or a Facebook post link",
       secSig:"Signature", sigHint:"Sign with your finger", clear:"Clear",
       consent:"I agree that Nexspace Realty Co., Ltd may keep these details and contact me about properties that match my enquiry.",
       consentHint:"Please tick the box to continue.",
-      formErr:"Some required details are missing. They are marked in red above.", pdfErr:"Something went wrong. Please try again, or contact us on LINE @NEXSPACE.", sendErr:"We couldn't send your enquiry just now. Your answers are still here, so please tap Submit again. If it keeps failing, contact us on LINE @NEXSPACE or call 064 164 2459.",
+      formErr:"Some required details are missing. They are marked in red above.", pdfErr:"Something went wrong. Please try again, or contact us on LINE @NEXSPACE.", sendErr:"We couldn't send your enquiry just now. Your answers are still here, so please tap Submit again. If it keeps failing, contact us on LINE @NEXSPACE, WhatsApp +66 98-014-1559 or call 064 164 2459.",
       submit:"Submit enquiry", sending:"Sending your enquiry…"
     },
     th:{
@@ -286,12 +295,12 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
       secIntent:"สนใจ", buy:"ซื้อ", rent:"เช่า", intentHint:"กรุณาเลือก ซื้อ เช่า หรือทั้งสองอย่าง",
       beds:"จำนวนห้องนอน", term:"ระยะเวลาเช่า", tShort:"น้อยกว่า 6 เดือน", t6:"6 เดือน", t12:"1 ปี", tLong:"มากกว่า 1 ปี", termHint:"กรุณาเลือกระยะเวลาเช่า", termPeriodHint:"กรุณาระบุระยะเวลาที่ต้องการเช่า", termPh:"ระบุระยะเวลา เช่น 3 เดือน หรือ 1 ธ.ค. – 28 ก.พ.", nationality:"สัญชาติ", natHint:"กรุณาระบุสัญชาติ", visa:"ประเภทวีซ่า", visaHint:"กรุณาเลือกประเภทวีซ่า", occupation:"อาชีพ", occHint:"กรุณาระบุอาชีพ", occPh:"เช่น วิศวกร บริษัท ABC จำกัด", natPh:"เช่น ไทย", visaOtherPh:"กรุณาระบุประเภทวีซ่า", vThai:"สัญชาติไทย (ไม่ต้องใช้วีซ่า)", vWork:"วีซ่าทำงาน (Non-B)", vRetire:"วีซ่าเกษียณ (Non-O / O-A)", vFamily:"วีซ่าแต่งงาน / ครอบครัว (Non-O)", vEdu:"วีซ่านักเรียน (ED)", vDtv:"DTV", vLtr:"LTR", vElite:"Thailand Privilege (Elite)", vTourist:"ท่องเที่ยว / ยกเว้นวีซ่า", vOther:"อื่น ๆ", budget:"งบประมาณ", budgetMonth:"งบประมาณต่อเดือน", thb:"บาท", thbMonth:"บาท / เดือน", budgetHint:"กรุณาระบุงบประมาณต่อเดือน", buyBudgetHint:"กรุณาระบุงบประมาณ", moveInHint:"กรุณาเลือกช่วงเวลาที่วางแผนย้ายเข้า", moveIn:"วางแผนย้ายเข้าเมื่อไหร่", mvAsap:"เร็วที่สุด", mv1:"ภายใน 1 เดือน", mv3:"1–3 เดือน", mvLater:"มากกว่า 3 เดือน", moveInDate:"วันที่ต้องการย้ายเข้า (ถ้าทราบ)",
       bedNames:["สตูดิโอ","1 ห้องนอน","2 ห้องนอน","3 ห้องนอน","4+ ห้องนอน"],
-      secType:"ประเภทอสังหาริมทรัพย์", condo:"คอนโดมิเนียม", house:"บ้าน / ทาวน์เฮาส์", project:"ชื่อโครงการ (ถ้ามีโครงการที่สนใจ)", projectPh:"เช่น Romm Convent",
+      secType:"ประเภทอสังหาริมทรัพย์", condo:"คอนโดมิเนียม", house:"บ้าน / ทาวน์เฮาส์", project:"ชื่อโครงการ (ถ้ามีโครงการที่สนใจ)", projectPh:"พิมพ์ชื่อโครงการ หรือแตะเลือกด้านล่าง",
       secNotes:"เงื่อนไขเพิ่มเติม", notesHint:"ทำเลที่ต้องการ สัตว์เลี้ยง ที่จอดรถ หรืออื่น ๆ", foundAt:"เจอเราจากที่ไหน? วางลิงก์ประกาศหรือเว็บไซต์ที่เจอเรา (ไม่บังคับ)", foundAtPh:"เช่น https://www.ddproperty.com/… หรือลิงก์โพสต์ Facebook",
       secSig:"ลายมือชื่อ", sigHint:"เซ็นชื่อด้วยนิ้ว", clear:"ล้าง",
       consent:"ข้าพเจ้ายินยอมให้ บริษัท เน็กซ์สเปซ เรียลตี้ จำกัด เก็บข้อมูลนี้ และติดต่อข้าพเจ้าเกี่ยวกับอสังหาริมทรัพย์ที่ตรงกับความต้องการ",
       consentHint:"กรุณาทำเครื่องหมายเพื่อดำเนินการต่อ",
-      formErr:"ยังกรอกข้อมูลที่จำเป็นไม่ครบ กรุณาตรวจสอบช่องที่เป็นสีแดงด้านบน", pdfErr:"เกิดข้อผิดพลาด กรุณาลองอีกครั้ง หรือติดต่อเราทาง LINE @NEXSPACE", sendErr:"ขออภัย ระบบยังส่งข้อมูลไม่สำเร็จ ข้อมูลที่กรอกไว้ยังอยู่ครบ กรุณากด ส่งข้อมูล อีกครั้ง หากยังไม่สำเร็จ ติดต่อเราทาง LINE @NEXSPACE หรือโทร 064 164 2459",
+      formErr:"ยังกรอกข้อมูลที่จำเป็นไม่ครบ กรุณาตรวจสอบช่องที่เป็นสีแดงด้านบน", pdfErr:"เกิดข้อผิดพลาด กรุณาลองอีกครั้ง หรือติดต่อเราทาง LINE @NEXSPACE", sendErr:"ขออภัย ระบบยังส่งข้อมูลไม่สำเร็จ ข้อมูลที่กรอกไว้ยังอยู่ครบ กรุณากด ส่งข้อมูล อีกครั้ง หากยังไม่สำเร็จ ติดต่อเราทาง LINE @NEXSPACE, WhatsApp +66 98-014-1559 หรือโทร 064 164 2459",
       submit:"ส่งข้อมูล", sending:"กำลังส่งข้อมูล…"
     }
   };
@@ -305,6 +314,9 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
   const AGENT = (params.get("agent")||"").slice(0,80), SOURCE = (params.get("from")||"").slice(0,120);
   const PROJECT = (params.get("project")||"").slice(0,120);
   if (PROJECT) document.getElementById("project").value = PROJECT;
+  const syncPicks = () => { const v = document.getElementById("project").value.trim().toLowerCase(); document.querySelectorAll("#projectPicks .pick").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.project.toLowerCase() === v))); };
+  document.querySelectorAll("#projectPicks .pick").forEach(b => b.addEventListener("click", () => { const inp = document.getElementById("project"); inp.value = b.getAttribute("aria-pressed")==="true" ? "" : b.dataset.project; syncPicks(); }));
+  document.getElementById("project").addEventListener("input", syncPicks); syncPicks();
 
   document.querySelectorAll("[data-beds]").forEach(box=>{
     const k = box.dataset.beds;
@@ -504,7 +516,7 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
     y+=34; g.font=F(400,18);
     g.fillText("Client agreed to be contacted by Nexspace Realty about matching properties.  ·  Form language: " + (d.lang==="th"?"Thai":"English"), M, y);
     g.textAlign="center"; g.fillStyle=NAVY; g.font=F(500,20);
-    g.fillText("NEXSPACE REALTY CO., LTD   ·   +66 64 164 2459   ·   LINE @NEXSPACE", W/2, H-100);
+    g.font=F(500,18); g.fillText("NEXSPACE REALTY CO., LTD  ·  +66 64 164 2459  ·  LINE @NEXSPACE  ·  WHATSAPP +66 98-014-1559", W/2, H-100);
 
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({unit:"mm", format:"a4", compress:true});
