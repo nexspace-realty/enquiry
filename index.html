@@ -588,7 +588,16 @@ input[type=date]:focus{border-color:var(--navy);outline:none}
     if (ENDPOINT && !ENDPOINT.startsWith("{{")) {
       const ctrl = new AbortController(); const timer = setTimeout(()=>ctrl.abort(), 45000);
       try{
-        const payload = { fields, subject, filename, pdfBase64: blob ? await blobToBase64(blob) : "" };
+        const details = { v: 3,
+          project: d.project, propertyType: d.ptype.join(", "),
+          interested: d.buy && d.rent ? "Buy + Rent" : d.buy ? "Buy" : d.rent ? "Rent" : "",
+          buyBeds: d.buy ? (d.buyBeds.join(", ") || "Any size") : "", buyBudget: d.buy ? d.buyBudget : "",
+          rentBeds: d.rent ? (d.rentBeds.join(", ") || "Any size") : "", rentBudget: d.rent ? d.rentBudget : "",
+          term: d.rent ? d.term : "",
+          moveIn: d.rent ? [d.moveIn, d.moveInDate ? "preferred " + fmtD(d.moveInDate) : ""].filter(Boolean).join(", ") : "",
+          nationality: d.rent ? d.nationality : "", visa: d.rent ? d.visa : "", occupation: d.rent ? d.occupation : "",
+          foundAt: d.foundAt, source: d.source };
+        const payload = { fields, details, subject, filename, pdfBase64: blob ? await blobToBase64(blob) : "" };
         // text/plain keeps this a "simple" request, so the browser needs no CORS pre-check.
         const r = await fetch(ENDPOINT, { method:"POST", body: JSON.stringify(payload), headers:{ "Content-Type":"text/plain;charset=utf-8" }, signal: ctrl.signal, redirect:"follow", credentials:"omit" });
         const out = await r.json().catch(()=>({}));

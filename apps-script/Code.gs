@@ -1,5 +1,6 @@
 /**
  * Nexspace Realty - receiver for the enquiry form and the owner property registration form.  Version 2.
+ * Adds the Enquiry Tracker tab (responses still report v: 2 so the owner form's check keeps working).
  * Lives in Extensions > Apps Script of the "Nexspace Enquiries" Google Sheet, deployed as a
  * Web app (Execute as: Me, Who has access: Anyone).
  *
@@ -7,8 +8,9 @@
  * Deploy > Manage deployments > (pencil) Edit > Version: New version > Deploy.  The web app URL stays the same.
  *
  * Client enquiries (enquiry form):
- *   row in the "Enquiries" tab, PDF in Drive folder "Nexspace Enquiry PDFs",
- *   email with the PDF to nathita.t@ (cc piriya.t@).
+ *   row in the "Enquiries" tab (raw backup), row in the "Enquiry Tracker" tab (one column per detail,
+ *   plus Status / Assigned to / Next follow-up / Follow-up notes for the team),
+ *   PDF in Drive folder "Nexspace Enquiry PDFs", email with the PDF to nathita.t@ (cc piriya.t@).
  * Owner property registrations (form: "owner"):
  *   row in the "Owner Listings" tab, PDF in its own folder inside "Nexspace Owner Listings",
  *   email with the PDF to nathita.t@ (cc piriya.t@).
@@ -38,6 +40,170 @@ const ENQUIRY_COLUMNS = [
   'Property type', 'Buy', 'Rent', 'Additional conditions',
   'Agent / referred by', 'Source', 'Form language', 'Signed', 'PDF', 'Email sent'
 ];
+
+// ---------- Enquiry Tracker (follow-up sheet) ----------
+const TRACKER_SHEET_NAME = 'Enquiry Tracker';
+const TRACKER_COLUMNS = [
+  'Case no.', 'Status', 'Assigned to', 'Next follow-up', 'Follow-up notes',
+  'Submitted', 'Name', 'Phone', 'LINE / WhatsApp', 'Email', 'Best way to reach',
+  'Project', 'Property type', 'Interested in',
+  'Buy bedrooms', 'Buy budget (THB)',
+  'Rent bedrooms', 'Rent budget (THB / month)', 'Rental term', 'Move-in',
+  'Nationality', 'Visa type', 'Occupation',
+  'Additional conditions', 'Found us at', 'Agent / referred by', 'Source', 'Form language', 'PDF'
+];
+const STATUSES = ['New', 'Contacted', 'Viewing booked', 'Negotiating', 'Closed - won', 'Closed - lost', 'On hold'];
+const STATUS_COLOURS = {
+  'New': '#fde2e1', 'Contacted': '#fff4cc', 'Viewing booked': '#dbeafe', 'Negotiating': '#ede4ff',
+  'Closed - won': '#d9f2e3', 'Closed - lost': '#e5e7eb', 'On hold': '#f1f5f9'
+};
+const TRACKER_WIDTHS = {
+  'Case no.': 80, 'Status': 130, 'Assigned to': 110, 'Next follow-up': 115, 'Follow-up notes': 260,
+  'Submitted': 150, 'Name': 160, 'Phone': 130, 'LINE / WhatsApp': 130, 'Email': 190, 'Best way to reach': 130,
+  'Project': 170, 'Property type': 150, 'Interested in': 100, 'Buy bedrooms': 110, 'Buy budget (THB)': 130,
+  'Rent bedrooms': 110, 'Rent budget (THB / month)': 150, 'Rental term': 170, 'Move-in': 180,
+  'Nationality': 110, 'Visa type': 180, 'Occupation': 180, 'Additional conditions': 280, 'Found us at': 260,
+  'Agent / referred by': 120, 'Source': 160, 'Form language': 100, 'PDF': 120
+};
+
+function tcol_(name) { return TRACKER_COLUMNS.indexOf(name) + 1; }
+
+function nextCaseNo_() {
+  const props = PropertiesService.getScriptProperties();
+  const n = Number(props.getProperty('CASE_COUNTER') || '0') + 1;
+  props.setProperty('CASE_COUNTER', String(n));
+  return 'E-' + ('0000' + n).slice(-4);
+}
+
+// Sets up the tracker tab: header, frozen panes, widths, status dropdown and colours, date checks, filter.
+function getTracker_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(TRACKER_SHEET_NAME);
+  const isNew = !sh;
+  if (isNew) sh = ss.insertSheet(TRACKER_SHEET_NAME, 0);
+  sh.getRange(1, 1, 1, TRACKER_COLUMNS.length).setValues([TRACKER_COLUMNS])
+    .setFontWeight('bold').setBackground('#1f2f8f').setFontColor('#ffffff').setVerticalAlignment('middle').setWrap(true);
+  if (isNew) formatTracker_(sh);
+  return sh;
+}
+
+function formatTracker_(sh) {
+  const maxRows = Math.max(sh.getMaxRows(), 1000);
+  if (sh.getMaxRows() < maxRows) sh.insertRowsAfter(sh.getMaxRows(), maxRows - sh.getMaxRows());
+  if (sh.getMaxColumns() > TRACKER_COLUMNS.length) sh.deleteColumns(TRACKER_COLUMNS.length + 1, sh.getMaxColumns() - TRACKER_COLUMNS.length);
+  sh.setFrozenRows(1);
+  sh.setFrozenColumns(2);
+  sh.setRowHeight(1, 42);
+  TRACKER_COLUMNS.forEach((c, i) => sh.setColumnWidth(i + 1, TRACKER_WIDTHS[c] || 140));
+  const body = n => sh.getRange(2, tcol_(n), maxRows - 1, 1);
+  body('Status').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).setAllowInvalid(false).build());
+  body('Next follow-up').setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build()).setNumberFormat('d mmm yyyy');
+  body('Buy budget (THB)').setNumberFormat('#,##0');
+  body('Rent budget (THB / month)').setNumberFormat('#,##0');
+  body('Phone').setNumberFormat('@');
+  body('Submitted').setNumberFormat('d mmm yyyy, hh:mm');
+  sh.getRange(2, 1, maxRows - 1, TRACKER_COLUMNS.length).setVerticalAlignment('top').setWrap(true);
+  // Light editable look for the team's follow-up columns.
+  sh.getRange(2, 1, maxRows - 1, 5).setBackground('#f7f8fc');
+  const rules = [];
+  const statusRange = body('Status');
+  STATUSES.forEach(st => rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(st)
+    .setBackground(STATUS_COLOURS[st]).setRanges([statusRange]).build()));
+  // Next follow-up in red when it is today or overdue and the case is still open.
+  const fu = sh.getRange(2, tcol_('Next follow-up'), maxRows - 1, 1);
+  const fuL = String.fromCharCode(64 + tcol_('Next follow-up')), stL = String.fromCharCode(64 + tcol_('Status'));
+  rules.push(SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=AND($' + fuL + '2<>"",$' + fuL + '2<=TODAY(),LEFT($' + stL + '2,6)<>"Closed")')
+    .setBackground('#f8d7da').setFontColor('#9b1c1c').setBold(true).setRanges([fu]).build());
+  sh.setConditionalFormatRules(rules);
+  if (!sh.getFilter()) sh.getRange(1, 1, maxRows, TRACKER_COLUMNS.length).createFilter();
+}
+
+function trackerRow_(t) {
+  return TRACKER_COLUMNS.map(c => (t[c] === undefined || t[c] === null) ? '' : t[c]);
+}
+
+function addTrackerRow_(t) {
+  const sh = getTracker_();
+  t['Case no.'] = nextCaseNo_();
+  t['Status'] = t['Status'] || 'New';
+  const row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, TRACKER_COLUMNS.length).setValues([trackerRow_(t)]);
+  return { sheet: sh, row: row };
+}
+
+// Builds tracker values from a submission. Uses the form's structured details when present (form v3),
+// otherwise reads what it can from the older one-line fields.
+function trackerFromSubmission_(f, s) {
+  s = s || {};
+  const num = v => { const d = String(v || '').replace(/[^0-9]/g, ''); return d ? Number(d) : ''; };
+  const t = {
+    'Submitted': f['Submitted'], 'Name': f['Name'], 'Phone': f['Phone'], 'LINE / WhatsApp': f['LINE / WhatsApp'],
+    'Email': f['Email'], 'Best way to reach': f['Best way to reach'], 'Additional conditions': f['Additional conditions'],
+    'Agent / referred by': f['Agent / referred by'], 'Form language': f['Form language']
+  };
+  if (s.v) {
+    Object.assign(t, {
+      'Project': s.project, 'Property type': s.propertyType, 'Interested in': s.interested,
+      'Buy bedrooms': s.buyBeds, 'Buy budget (THB)': num(s.buyBudget),
+      'Rent bedrooms': s.rentBeds, 'Rent budget (THB / month)': num(s.rentBudget),
+      'Rental term': s.term, 'Move-in': s.moveIn, 'Nationality': s.nationality, 'Visa type': s.visa,
+      'Occupation': s.occupation, 'Found us at': s.foundAt, 'Source': s.source
+    });
+  } else {
+    Object.assign(t, parseOldFields_(f));
+  }
+  if (!t['Assigned to'] && t['Agent / referred by'] && t['Agent / referred by'] !== '—') t['Assigned to'] = t['Agent / referred by'];
+  return t;
+}
+
+// Reads the one-line "Buy", "Rent", "Property type" and "Source" texts the form has always sent.
+function parseOldFields_(f) {
+  const pick = (text, re) => { const m = String(text || '').match(re); return m ? m[1].trim() : ''; };
+  const num = v => { const d = String(v || '').replace(/[^0-9]/g, ''); return d ? Number(d) : ''; };
+  const buy = String(f['Buy'] || ''), rent = String(f['Rent'] || '');
+  const buyYes = /^Yes/.test(buy), rentYes = /^Yes/.test(rent);
+  const ptype = String(f['Property type'] || ''), source = String(f['Source'] || '');
+  const beds = text => { const parts = String(text).split(' · ').map(x => x.trim()); const b = parts.find(x => /(Studio|Bed|Any size)/.test(x) && !/:/.test(x)); return b || ''; };
+  return {
+    'Project': pick(ptype, /Project:\s*(.+)$/),
+    'Property type': ptype.replace(/\s*·?\s*Project:.*$/, '').trim(),
+    'Interested in': buyYes && rentYes ? 'Buy + Rent' : buyYes ? 'Buy' : rentYes ? 'Rent' : '',
+    'Buy bedrooms': buyYes ? beds(buy) : '',
+    'Buy budget (THB)': buyYes ? num(pick(buy, /Budget\s+([0-9,]+)/)) : '',
+    'Rent bedrooms': rentYes ? beds(rent) : '',
+    'Rent budget (THB / month)': rentYes ? num(pick(rent, /Budget\s+([0-9,]+)/)) : '',
+    'Rental term': pick(rent, /Term:\s*(.+?)(?:\s+·\s+Move-in:|$)/),
+    'Move-in': pick(rent, /Move-in:\s*(.+)$/),
+    'Nationality': pick(rent, /Nationality:\s*([^·]+)/),
+    'Visa type': pick(rent, /Visa:\s*([^·]+)/),
+    'Occupation': pick(rent, /Occupation:\s*([^·]+)/),
+    'Found us at': pick(source, /Found us at:\s*(.+)$/),
+    'Source': source.replace(/\s*·\s*Found us at:.*$/, '')
+  };
+}
+
+// Copies enquiries already in the "Enquiries" tab into the tracker (run once, from setup).
+function copyExistingEnquiries_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TRACKER_BACKFILLED') === 'yes') return 0;
+  const src = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  let copied = 0;
+  if (src && src.getLastRow() > 1) {
+    const values = src.getRange(1, 1, src.getLastRow(), src.getLastColumn()).getDisplayValues();
+    const head = values[0];
+    values.slice(1).forEach(r => {
+      const f = {}; head.forEach((h, i) => f[h] = r[i]);
+      if (!f['Name']) return;
+      const t = trackerFromSubmission_(f, null);
+      t['PDF'] = f['PDF'];
+      addTrackerRow_(t);
+      copied++;
+    });
+  }
+  props.setProperty('TRACKER_BACKFILLED', 'yes');
+  return copied;
+}
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -72,7 +238,16 @@ function enquiry_(data) {
   if (f['Email'] && /@/.test(f['Email'])) opts.replyTo = f['Email'];
   MailApp.sendEmail(TO, data.subject || ('New enquiry: ' + (f['Name'] || '')), 'A new enquiry was submitted. See the HTML version or the attached PDF.', opts);
   sheet.getRange(row, COLUMNS.indexOf('Email sent') + 1).setValue('Yes');
-  return json_({ ok: true, v: 2 });
+  try {
+    const t = trackerFromSubmission_(f, data.details);
+    t['Submitted'] = new Date();
+    t['PDF'] = pdfUrl;
+    addTrackerRow_(t);
+  } catch (err) {
+    // The email and the raw row are already saved; a tracker problem must not fail the submission.
+    console.error('Tracker row failed: ' + err);
+  }
+  return json_({ ok: true, v: 2, tracker: true });
 }
 
 function owner_(data) {
@@ -135,11 +310,14 @@ function clean_(s) {
 
 // Opening the web app URL in a browser shows it is running; the owner form also uses this to check for version 2.
 function doGet() {
-  return json_({ ok: true, v: 2, service: 'Nexspace enquiry + property registration receiver' });
+  return json_({ ok: true, v: 2, tracker: true, service: 'Nexspace enquiry + property registration receiver' });
 }
 
 function setup() {
   getSheet_(SHEET_NAME, ENQUIRY_COLUMNS);
+  getTracker_();
+  const copied = copyExistingEnquiries_();
+  console.log('Enquiry Tracker ready. Existing enquiries copied: ' + copied);
   getFolder_(FOLDER_NAME);
   getSheet_(OWNER_SHEET_NAME, OWNER_COLUMNS);
   getFolder_(OWNER_FOLDER_NAME);
