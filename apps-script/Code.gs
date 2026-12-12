@@ -44,7 +44,7 @@ const ENQUIRY_COLUMNS = [
 // ---------- Enquiry Tracker (follow-up sheet) ----------
 const TRACKER_SHEET_NAME = 'Enquiry Tracker';
 const TRACKER_COLUMNS = [
-  'Case no.', 'Status', 'Assigned to', 'Next follow-up', 'Follow-up notes',
+  'Case no.', 'Status', 'Assigned to', 'Assigned date', 'Next follow-up', 'Follow-up notes',
   'Submitted', 'Name', 'Phone', 'LINE / WhatsApp', 'Email', 'Best way to reach',
   'Project', 'Property type', 'Interested in',
   'Buy bedrooms', 'Buy budget (THB)',
@@ -52,13 +52,15 @@ const TRACKER_COLUMNS = [
   'Nationality', 'Visa type', 'Occupation',
   'Additional conditions', 'Found us at', 'Agent / referred by', 'Source', 'Form language', 'PDF'
 ];
+// Team members shown in the "Assigned to" dropdown. Edit this list to add or remove staff, then run setup.
+const STAFF = ['Benz', 'Kade', 'Ammie', 'P Kate'];
 const STATUSES = ['New', 'Contacted', 'Viewing booked', 'Negotiating', 'Closed - won', 'Closed - lost', 'On hold'];
 const STATUS_COLOURS = {
   'New': '#fde2e1', 'Contacted': '#fff4cc', 'Viewing booked': '#dbeafe', 'Negotiating': '#ede4ff',
   'Closed - won': '#d9f2e3', 'Closed - lost': '#e5e7eb', 'On hold': '#f1f5f9'
 };
 const TRACKER_WIDTHS = {
-  'Case no.': 80, 'Status': 130, 'Assigned to': 110, 'Next follow-up': 115, 'Follow-up notes': 260,
+  'Case no.': 80, 'Status': 130, 'Assigned to': 110, 'Assigned date': 115, 'Next follow-up': 115, 'Follow-up notes': 260,
   'Submitted': 150, 'Name': 160, 'Phone': 130, 'LINE / WhatsApp': 130, 'Email': 190, 'Best way to reach': 130,
   'Project': 170, 'Property type': 150, 'Interested in': 100, 'Buy bedrooms': 110, 'Buy budget (THB)': 130,
   'Rent bedrooms': 110, 'Rent budget (THB / month)': 150, 'Rental term': 170, 'Move-in': 180,
@@ -81,9 +83,24 @@ function getTracker_() {
   let sh = ss.getSheetByName(TRACKER_SHEET_NAME);
   const isNew = !sh;
   if (isNew) sh = ss.insertSheet(TRACKER_SHEET_NAME, 0);
+  let upgraded = false;
+  if (!isNew) {
+    // Older tracker without "Assigned date": insert it right after "Assigned to" so existing rows stay aligned.
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    const at = head.indexOf('Assigned to');
+    if (at >= 0 && head.indexOf('Assigned date') < 0) {
+      sh.insertColumnAfter(at + 1); upgraded = true;
+      // Names copied from agent links that are not on the staff list are cleared (they stay in "Agent / referred by").
+      const n = sh.getLastRow() - 1;
+      if (n > 0) {
+        const rng = sh.getRange(2, at + 1, n, 1);
+        rng.setValues(rng.getValues().map(r => [STAFF.indexOf(String(r[0]).trim()) >= 0 ? r[0] : '']));
+      }
+    }
+  }
   sh.getRange(1, 1, 1, TRACKER_COLUMNS.length).setValues([TRACKER_COLUMNS])
     .setFontWeight('bold').setBackground('#1f2f8f').setFontColor('#ffffff').setVerticalAlignment('middle').setWrap(true);
-  if (isNew) formatTracker_(sh);
+  if (isNew || upgraded) formatTracker_(sh);
   return sh;
 }
 
@@ -97,14 +114,18 @@ function formatTracker_(sh) {
   TRACKER_COLUMNS.forEach((c, i) => sh.setColumnWidth(i + 1, TRACKER_WIDTHS[c] || 140));
   const body = n => sh.getRange(2, tcol_(n), maxRows - 1, 1);
   body('Status').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).setAllowInvalid(false).build());
-  body('Next follow-up').setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build()).setNumberFormat('d mmm yyyy');
+  body('Assigned to').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STAFF, true).setAllowInvalid(false)
+    .setHelpText('Choose a team member').build());
+  ['Assigned date', 'Next follow-up'].forEach(n => body(n)
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).setHelpText('Double-click to pick a date').build())
+    .setNumberFormat('d mmm yyyy').setHorizontalAlignment('left'));
   body('Buy budget (THB)').setNumberFormat('#,##0');
   body('Rent budget (THB / month)').setNumberFormat('#,##0');
   body('Phone').setNumberFormat('@');
   body('Submitted').setNumberFormat('d mmm yyyy, hh:mm');
   sh.getRange(2, 1, maxRows - 1, TRACKER_COLUMNS.length).setVerticalAlignment('top').setWrap(true);
   // Light editable look for the team's follow-up columns.
-  sh.getRange(2, 1, maxRows - 1, 5).setBackground('#f7f8fc');
+  sh.getRange(2, 1, maxRows - 1, tcol_('Follow-up notes')).setBackground('#f7f8fc');
   const rules = [];
   const statusRange = body('Status');
   STATUSES.forEach(st => rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(st)
@@ -117,6 +138,24 @@ function formatTracker_(sh) {
     .setBackground('#f8d7da').setFontColor('#9b1c1c').setBold(true).setRanges([fu]).build());
   sh.setConditionalFormatRules(rules);
   if (!sh.getFilter()) sh.getRange(1, 1, maxRows, TRACKER_COLUMNS.length).createFilter();
+}
+
+function today_() { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+
+// When someone picks a team member in "Assigned to", fill "Assigned date" with today (if empty).
+// A simple trigger: it runs by itself for edits made in the sheet, no deployment needed.
+function onEdit(e) {
+  try {
+    const sh = e.range.getSheet();
+    if (sh.getName() !== TRACKER_SHEET_NAME || e.range.getRow() < 2) return;
+    const aCol = tcol_('Assigned to'), dCol = tcol_('Assigned date');
+    if (e.range.getColumn() > aCol || e.range.getLastColumn() < aCol) return;
+    for (let r = e.range.getRow(); r <= e.range.getLastRow(); r++) {
+      const who = sh.getRange(r, aCol).getValue();
+      const dateCell = sh.getRange(r, dCol);
+      if (who && !dateCell.getValue()) dateCell.setValue(today_());
+    }
+  } catch (err) { console.error('onEdit: ' + err); }
 }
 
 function trackerRow_(t) {
@@ -153,7 +192,9 @@ function trackerFromSubmission_(f, s) {
   } else {
     Object.assign(t, parseOldFields_(f));
   }
-  if (!t['Assigned to'] && t['Agent / referred by'] && t['Agent / referred by'] !== '—') t['Assigned to'] = t['Agent / referred by'];
+  const agent = String(t['Agent / referred by'] || '').trim().toLowerCase();
+  const staff = STAFF.find(n => n.toLowerCase() === agent);
+  if (!t['Assigned to'] && staff) { t['Assigned to'] = staff; t['Assigned date'] = today_(); }
   return t;
 }
 
@@ -315,7 +356,7 @@ function doGet() {
 
 function setup() {
   getSheet_(SHEET_NAME, ENQUIRY_COLUMNS);
-  getTracker_();
+  formatTracker_(getTracker_());
   const copied = copyExistingEnquiries_();
   console.log('Enquiry Tracker ready. Existing enquiries copied: ' + copied);
   getFolder_(FOLDER_NAME);
